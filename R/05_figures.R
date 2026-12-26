@@ -1,0 +1,70 @@
+# Figures: time-dependent ROC curves, calibration plots, Kaplan-Meier curves and decision curves
+source("R/00_common.R")
+cal <- read.csv(out("calibration.csv")); pred <- readRDS(out("predictions.rds"))
+cols <- c("<70" = "#E8384F", "70-80" = "#E07B00", "80-90" = "#1FA84A", "90-95" = "#1C9CC8", ">=95" = "#2F5BEA")
+ltys <- c("<70" = 1, "70-80" = 5, "80-90" = 2, "90-95" = 4, ">=95" = 3)
+group_label <- function(v) paste0(sub("-", "\u2013", sub(">=", "\u2265", v)), "%")
+long <- c(RFS = "Recurrence-free survival", OS = "Overall survival")
+panel <- function(l) mtext(l, 3, line = 1.2, adj = 0, at = grconvertX(.02, "nfc", "user"), cex = 1.25, family = "serif")
+save_fig <- function(name, w, h, draw) {
+  png(out(name, ".png"), w, h, units = "in", res = 400, type = "cairo"); draw(); dev.off()
+  cairo_pdf(out(name, ".pdf"), w, h); draw(); dev.off()
+}
+
+roc_panel <- function(tr, te, k, what, l, title) {
+  i <- d$site == te; m <- if (what == "pstage") d$pstage else readRDS(out("fit_", tr, "_", k, ".rds"))$primary$lp
+  r <- survivalROC(Stime = time_of(k)[i], status = event_of(k)[i], marker = m[i], predict.time = HORIZON, method = "KM")
+  par(mar = c(4.5, 5, 3, 1), mgp = c(2.8, .7, 0), las = 1, pty = "s")
+  plot(r$FP, r$TP, type = "l", lwd = 1.6, xlim = 0:1, ylim = 0:1, xlab = "1 - Specificity", ylab = "Sensitivity"); abline(0, 1, col = "grey55")
+  title(title, font.main = 1, cex.main = 1.1); text(1, .04, sprintf("5-year AUC = %.3f", r$AUC), adj = 1, cex = 1.1); panel(l)
+}
+fig_roc <- function(te) function() {par(mfrow = c(2, 2)); l <- 1
+  for (w in c("pstage", "model")) for (k in OUTCOMES) {
+    roc_panel("KCC", te, k, w, paste0(LETTERS[l], "."), paste0("tdROC curve for ", k, if (w == "pstage") " (p-Stage)" else " (ML model)")); l <- l + 1}}
+fig_roc_swap <- function() {par(mfrow = c(2, 2)); l <- 1
+  for (te in c("KUH", "KCC")) for (k in OUTCOMES) {
+    roc_panel("KUH", te, k, "model", paste0(LETTERS[l], "."), paste0("tdROC curve for ", k, " (", te, " cohort)")); l <- l + 1}}
+
+km_panel <- function(z, k, l, title = NULL) {
+  z$G <- droplevels(z$G); lv <- rev(levels(z$G)); z$G <- factor(z$G, lv)
+  t <- pmin(round(z$t), 1826) / 365; e <- z$e * (z$t <= 1825.5); f <- survfit(Surv(t, e) ~ z$G)
+  par(mar = c(9.2, 7, 3, 1), mgp = c(2.3, .7, 0), las = 1, pty = "m")
+  plot(f, col = cols[lv], lty = ltys[lv], lwd = 2.2, mark.time = TRUE, pch = 3, cex = .5, xlim = c(0, 5), yscale = 100,
+       xlab = "Time after surgery (years)", ylab = "", bty = "l", xaxs = "i")
+  mtext(paste(long[k], "(%)"), 2, line = 3, las = 0, cex = .85); n <- table(z$G)
+  legend("bottomleft", paste0(group_label(lv), " (N=", n, ")"), col = cols[lv], lty = ltys[lv], lwd = 2.2, bty = "n", cex = .95)
+  if (!is.null(title)) title(title, font.main = 1, cex.main = 1.15)
+  p <- pchisq(survdiff(Surv(t, e) ~ z$G)$chisq, length(lv) - 1, lower.tail = FALSE)
+  legend("bottomright", paste("Log-rank", if (p < .001) "P < 0.001" else paste("P =", sprintf("%.3f", p))), bty = "n", cex = .95)
+  mtext("Number at risk", 1, line = 3.6, at = -.95, adj = 0, cex = .62)
+  for (i in seq_along(lv)) {y <- 3.6 + i * .95
+    mtext(group_label(lv[i]), 1, line = y, at = -.25, adj = 1, cex = .62, col = cols[lv[i]])
+    mtext(sapply(0:5, function(u) sum(t[z$G == lv[i]] >= u)), 1, line = y, at = 0:5, cex = .62)}
+  panel(l)
+}
+cal_panel <- function(tr, k, l) {
+  z <- cal[cal$train == tr & cal$end == k, ]; par(mar = c(9.2, 5, 3, 1), mgp = c(2.8, .7, 0), las = 1, pty = "m")
+  plot(NA, xlim = c(30, 100), ylim = c(30, 100), xlab = paste("Predicted 5-year", k, "rate (%)"), ylab = paste("Observed 5-year", k, "rate (%)"), bty = "l")
+  abline(0, 1, col = "grey55"); segments(100 * z$pred, 100 * z$lo, 100 * z$pred, 100 * z$hi, lwd = 1.6, col = "#2F5BEA")
+  points(100 * z$pred, 100 * z$obs, pch = 19, cex = 1.3, col = "#2F5BEA")
+  mtext("Fifths of predicted rate (lowest to highest)", 1, line = 4.6, cex = .62); mtext("Predicted / observed, %", 1, line = 5.6, adj = 0, cex = .62)
+  mtext(paste(sprintf("%.1f / %.1f", 100 * z$pred, 100 * z$obs), collapse = "    "), 1, line = 6.7, cex = .62); panel(l)
+}
+fig_cal <- function(tr) function() {par(mfrow = c(2, 2)); l <- 1
+  for (k in OUTCOMES) {cal_panel(tr, k, paste0(LETTERS[l], ".")); km_panel(pred[[paste(tr, k)]], k, paste0(LETTERS[l + 1], ".")); l <- l + 2}}
+fig_stage <- function() {par(mfrow = c(2, 2)); l <- 1
+  for (s in 1:2) for (k in OUTCOMES) {z <- pred[[paste("KCC", k)]]; z <- z[if (s == 1) z$st <= 3 else z$st > 3, ]
+    km_panel(z, k, paste0(LETTERS[l], "."), if (s == 1) "p-Stage IA" else "p-Stage IB\u2013IIIA"); l <- l + 1}}
+fig_dca <- function() {par(mfrow = c(2, 2), mar = c(4.5, 5, 3, 1), mgp = c(3, .7, 0), las = 1); l <- 1
+  for (tr in COHORTS) for (k in OUTCOMES) {z <- read.csv(out("dca_", tr, "_", k, ".csv"))
+    plot(NA, xlim = c(0, 50), ylim = c(-.05, .26), bty = "l", ylab = "Net benefit",
+         xlab = paste0("Threshold probability of 5-year ", if (k == "RFS") "recurrence or death" else "death", " (%)"))
+    abline(h = 0, col = "grey40"); lines(100 * z$pt, z$all, col = "grey55", lty = 3, lwd = 2)
+    lines(100 * z$pt, z$stage, col = "#D55E00", lty = 2, lwd = 2.2); lines(100 * z$pt, z$model, col = "#0072B2", lwd = 2.2)
+    legend("topright", c("ML prognostic model", "p-Stage", "All patients", "No patients"), col = c("#0072B2", "#D55E00", "grey55", "grey40"),
+           lty = c(1, 2, 3, 1), lwd = 2, bty = "n", cex = .9)
+    title(paste0(k, " (", tr, " to ", other(tr), ")"), font.main = 1, cex.main = 1.1); panel(paste0(LETTERS[l], ".")); l <- l + 1}}
+
+save_fig("Figure1", 9.6, 9.6, fig_roc("KCC")); save_fig("Figure2", 9.6, 9.6, fig_roc("KUH"))
+save_fig("Figure3", 9.6, 9.6, fig_cal("KCC")); save_fig("Figure4", 9.6, 9.6, fig_stage)
+save_fig("SFigure2", 9.6, 9.6, fig_roc_swap); save_fig("SFigure3", 9.6, 9.6, fig_cal("KUH")); save_fig("SFigure4", 9.6, 8.6, fig_dca)

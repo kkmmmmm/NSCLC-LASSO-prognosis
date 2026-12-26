@@ -1,0 +1,7 @@
+# Only code is tracked: patient data and all outputs stay local
+*
+!.gitignore
+!README.md
+!run_all.sh
+!R/
+!R/*.R
