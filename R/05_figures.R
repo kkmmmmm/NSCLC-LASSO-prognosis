@@ -65,6 +65,23 @@ fig_dca <- function() {par(mfrow = c(2, 2), mar = c(4.5, 5, 3, 1), mgp = c(3, .7
            lty = c(1, 2, 3, 1), lwd = 2, bty = "n", cex = .9)
     title(paste0(k, " (", tr, " to ", other(tr), ")"), font.main = 1, cex.main = 1.1); panel(paste0(LETTERS[l], ".")); l <- l + 1}}
 
+stages <- c("IA1", "IA2", "IA3", "IB", "IIA", "IIB", "IIIA")
+stage_cols <- c("#2F5BEA", "#1C9CC8", "#17B890", "#1FA84A", "#C2A800", "#E07B00", "#E8384F")
+fig_pstage <- function() {par(mfrow = c(2, 2)); l <- 1
+  for (s in COHORTS) for (k in OUTCOMES) {
+    i <- d$site == s; g <- factor(d$pstage[i], 1:7); t <- pmin(time_of(k)[i], 1826) / 365; e <- event_of(k)[i]
+    par(mar = c(10.5, 7, 3, 1), mgp = c(2.3, .7, 0), las = 1, pty = "m")
+    plot(survfit(Surv(t, e) ~ g), col = stage_cols, lwd = 2, mark.time = TRUE, pch = 3, cex = .5, xlim = c(0, 5), yscale = 100,
+         xlab = "Time after surgery (years)", ylab = "", bty = "l", xaxs = "i")
+    mtext(paste(long[k], "(%)"), 2, line = 3, las = 0, cex = .85); title(paste(s, "cohort"), font.main = 1, cex.main = 1.15)
+    legend("bottomleft", paste0(stages, " (N=", table(g), ")"), col = stage_cols, lwd = 2, bty = "n", cex = .9)
+    mtext("Number at risk", 1, line = 3.4, at = -.95, adj = 0, cex = .62)
+    for (j in 1:7) {y <- 3.4 + j * .88
+      mtext(stages[j], 1, line = y, at = -.25, adj = 1, cex = .62, col = stage_cols[j])
+      mtext(sapply(0:5, function(u) sum(t[g == j] >= u)), 1, line = y, at = 0:5, cex = .62)}
+    panel(paste0(LETTERS[l], ".")); l <- l + 1}}
+
+save_fig("SFigure1", 9.6, 10.2, fig_pstage)
 save_fig("Figure1", 9.6, 9.6, fig_roc("KCC")); save_fig("Figure2", 9.6, 9.6, fig_roc("KUH"))
 save_fig("Figure3", 9.6, 9.6, fig_cal("KCC")); save_fig("Figure4", 9.6, 9.6, fig_stage)
 save_fig("SFigure2", 9.6, 9.6, fig_roc_swap); save_fig("SFigure3", 9.6, 9.6, fig_cal("KUH")); save_fig("SFigure4", 9.6, 8.6, fig_dca)

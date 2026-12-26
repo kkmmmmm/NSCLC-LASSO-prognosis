@@ -17,7 +17,8 @@ in the other (KCC, Kyushu Cancer Center; KUH, Kyushu University Hospital); the c
 - S(5) = S0(5)^exp(prognostic index). S0(5) is the Breslow estimate in the development cohort and is applied to the
   validation cohort without modification.
 
-Sensitivity analyses: adjuvant chemotherapy added; indicator variables for surgical procedure and histological type;
+Sensitivity analyses: imputation models that also include the outcome of the training rows (event indicator and
+Nelson-Aalen cumulative hazard; outcomes of validation rows and held-out folds are masked); adjuvant chemotherapy added; indicator variables for surgical procedure and histological type;
 and the model of the original submission (single imputation of the pooled cohorts with the outcomes included).
 
 ## Scripts

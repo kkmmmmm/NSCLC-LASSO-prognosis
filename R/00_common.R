@@ -10,7 +10,7 @@ COHORTS <- c("KCC", "KUH"); OUTCOMES <- c("RFS", "OS")
 # 25 explanatory variables of the primary model (adjuvant chemotherapy is not included)
 PREDICTORS <- c("age","sex","BMI","PYI","SUV","pFVC","FEV1r","pFEV1","proc","pl","ly","v","inv",
                 "tot","pN","hist","Alb","CRP","WBC","Hb","Plt","Neut","Lymp","CYFRA","CEA")
-MODELS <- c("primary", "with_adjuvant", "indicator", "original")
+MODELS <- c("primary", "with_outcome", "with_adjuvant", "indicator", "original")
 
 d <- readRDS(file.path(DATA_DIR, "analysis_dataset.rds"))   # see README for the columns
 time_of  <- function(k) d[[if (k == "OS") "os_d" else "rfs_d"]]

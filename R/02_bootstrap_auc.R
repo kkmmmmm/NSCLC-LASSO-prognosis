@@ -7,7 +7,11 @@ t <- time_of(k)[i]; e <- event_of(k)[i]
 m <- cbind(sapply(fit[if (te == tr) "primary" else MODELS], function(z) z$lp[i]), pstage = d$pstage[i])
 if (te == tr) colnames(m)[1] <- "primary"
 est <- apply(m, 2, function(v) auc5(t, e, v)); set.seed(2026)
-b <- t(replicate(B, {j <- sample(length(i), replace = TRUE); apply(m[j, ], 2, function(v) auc5(t[j], e[j], v))}))
+idx <- replicate(B, sample(length(i), replace = TRUE), simplify = FALSE)
+one <- function(j) apply(m[j, ], 2, function(v) survivalROC::survivalROC(Stime = t[j], status = e[j], marker = v,
+                                                                       predict.time = HORIZON, method = "KM")$AUC)
+cl <- parallel::makeCluster(as.integer(Sys.getenv("CORES", "1")))   # number of processes; does not affect the results
+parallel::clusterExport(cl, c("m", "t", "e", "HORIZON")); b <- t(parallel::parSapply(cl, idx, one)); parallel::stopCluster(cl)
 q <- function(v) unname(quantile(v, c(.025, .975)))
 r <- do.call(rbind, lapply(setdiff(colnames(m), "pstage"), function(n) {
   df <- b[, n] - b[, "pstage"]; ci <- q(b[, n]); cs <- q(b[, "pstage"]); cd <- q(df)

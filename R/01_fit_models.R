@@ -15,14 +15,24 @@ impute <- function(x, ignore, m, seed) {
   z <- suppressWarnings(mice(x, m = m, method = "pmm", ignore = ignore, maxit = 5, seed = seed, printFlag = FALSE))
   lapply(seq_len(m), function(q) complete(z, q))
 }
-fit_lasso <- function(vars, design) {
+# Add the outcome of the training rows (event indicator, Nelson-Aalen cumulative hazard) to the imputation model.
+# The outcomes of all other rows are masked, so they cannot influence the imputed values.
+add_outcome <- function(x, train) {
+  n <- survfit(Surv(t[train], e[train]) ~ 1); H <- stepfun(n$time, c(0, n$cumhaz))
+  x$imp_event <- ifelse(train, e, NA); x$imp_cumhaz <- ifelse(train, H(t), NA); x
+}
+fit_lasso <- function(vars, design, outcome = FALSE) {
+  impute_x <- function(train, m, seed) {
+    z <- impute(if (outcome) add_outcome(x, train) else x, !train, m, seed)
+    z <- lapply(z, function(q) q[, vars]); stopifnot(!anyNA(unlist(z))); z
+  }
   x <- d[, vars]; set.seed(11)
   fold <- integer(nrow(d)); fold[dev] <- sample(rep(1:10, length.out = sum(dev)))
-  imp <- impute(x, !dev, M, 1)
+  imp <- impute_x(dev, M, 1)
   use <- function(X) X[, apply(X[dev, ], 2, sd) > 0, drop = FALSE]   # drop columns constant in development data
   lambdas <- suppressWarnings(glmnet(use(design(imp[[1]]))[dev, ], y[dev], family = "cox")$lambda)
   cv <- sapply(1:10, function(f) {                   # Harrell's C-index, imputation inside the training folds
-    X <- design(impute(x, !dev | fold == f, 1, 100 + f)[[1]]); trn <- dev & fold != f; hld <- dev & fold == f
+    X <- design(impute_x(dev & fold != f, 1, 100 + f)[[1]]); trn <- dev & fold != f; hld <- dev & fold == f
     X <- X[, apply(X[trn, ], 2, sd) > 0]
     g <- suppressWarnings(glmnet(X[trn, ], y[trn], family = "cox", lambda = lambdas))
     apply(predict(g, X[hld, ], s = lambdas), 2, function(v) concordance(y[hld] ~ v, reverse = TRUE)$concordance)
@@ -38,6 +48,7 @@ fit_lasso <- function(vars, design) {
 }
 
 res <- list(primary       = fit_lasso(PREDICTORS, numeric_x),
+            with_outcome  = fit_lasso(PREDICTORS, numeric_x, outcome = TRUE),
             with_adjuvant = fit_lasso(c(PREDICTORS, "adj"), numeric_x),
             indicator     = fit_lasso(PREDICTORS, indicator_x))
 # Model of the original submission: single imputation of the pooled cohorts with the outcomes included
