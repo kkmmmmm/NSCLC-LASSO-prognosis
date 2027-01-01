@@ -7,7 +7,7 @@ M <- 10                                              # imputed datasets
 dev <- d$site == tr; t <- time_of(k); e <- event_of(k); y <- Surv(t, e)
 
 numeric_x <- function(z) as.matrix(z)
-indicator_x <- function(z) {                         # indicator variables for the nominal predictors
+indicator_x <- function(z) {                         # dummy (0/1) variables for the nominal predictors
   z$proc <- relevel(factor(z$proc, levels = 0:4), "2"); z$hist <- factor(z$hist, levels = 1:3)
   model.matrix(~ ., z)[, -1]
 }
@@ -51,10 +51,6 @@ res <- list(primary       = fit_lasso(PREDICTORS, numeric_x),
             with_outcome  = fit_lasso(PREDICTORS, numeric_x, outcome = TRUE),
             with_adjuvant = fit_lasso(c(PREDICTORS, "adj"), numeric_x),
             indicator     = fit_lasso(PREDICTORS, indicator_x))
-# Model of the original submission: single imputation of the pooled cohorts with the outcomes included
-o <- readRDS(file.path(DATA_DIR, "original_model.rds")); b <- o$coef[[tr]][[k]]
-lp <- drop(as.matrix(o$imputed[, names(b)]) %*% b)
-res$original <- list(lp = lp, b = b, s0 = breslow_s0(t[dev], e[dev], lp[dev]))
 saveRDS(res, out("fit_", tr, "_", k, ".rds"))
 write.csv(data.frame(variable = names(res$primary$b), coefficient = res$primary$b, row.names = NULL),
           out("coef_", tr, "_", k, ".csv"), row.names = FALSE)

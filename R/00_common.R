@@ -10,7 +10,7 @@ COHORTS <- c("KCC", "KUH"); OUTCOMES <- c("RFS", "OS")
 # 25 explanatory variables of the primary model (adjuvant chemotherapy is not included)
 PREDICTORS <- c("age","sex","BMI","PYI","SUV","pFVC","FEV1r","pFEV1","proc","pl","ly","v","inv",
                 "tot","pN","hist","Alb","CRP","WBC","Hb","Plt","Neut","Lymp","CYFRA","CEA")
-MODELS <- c("primary", "with_outcome", "with_adjuvant", "indicator", "original")
+MODELS <- c("primary", "with_outcome", "with_adjuvant", "indicator")
 
 d <- readRDS(file.path(DATA_DIR, "analysis_dataset.rds"))   # see README for the columns
 time_of  <- function(k) d[[if (k == "OS") "os_d" else "rfs_d"]]
@@ -29,5 +29,8 @@ breslow_s0 <- function(t, e, lp) {
 km5 <- function(t, e) {
   z <- summary(survfit(Surv(t, e) ~ 1), times = HORIZON, extend = TRUE); c(z$surv, z$lower, z$upper)
 }
-risk_group <- function(s) cut(s, c(-Inf, .7, .8, .9, .95, Inf), right = FALSE,
-                              labels = c("<70", "70-80", "80-90", "90-95", ">=95"))
+# Fifths of the predicted 5-year survival probability in the validation cohort (Q1, lowest; Q5, highest), used for the calibration
+# plots, the survival curves (overall and within p-Stage) and the limits drawn on the decision curves. Isotonic regression
+# produces ties, so patients are ordered by the prognostic index.
+fifths <- function(s) factor(cut(rank(s, ties.method = "first"), 5, labels = FALSE), 1:5, paste0("Q", 1:5))
+EPS <- 1e-9                          # tolerance when risks are compared with a threshold

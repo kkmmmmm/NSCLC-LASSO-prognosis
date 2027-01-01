@@ -3,8 +3,8 @@
 Analysis code for "Development and External Validation of a LASSO-based Machine Learning Model for Predicting
 Postoperative Prognosis of Non-Small Cell Lung Cancer".
 
-Cox-LASSO models for recurrence-free survival (RFS) and overall survival (OS) are developed in one cohort and validated
-in the other (KCC, Kyushu Cancer Center; KUH, Kyushu University Hospital); the cohorts are then swapped.
+Cox-LASSO models for recurrence-free survival (RFS) and overall survival (OS) are developed in the Kyushu Cancer Center (KCC)
+cohort and validated in the Kyushu University Hospital (KUH) cohort. As an exploratory analysis, the cohorts are then swapped.
 
 **No patient data are included in this repository.** Data are available from the corresponding author upon reasonable request.
 
@@ -16,10 +16,13 @@ in the other (KCC, Kyushu Cancer Center; KUH, Kyushu University Hospital); the c
 - Lambda maximizes the 10-fold cross-validated C-index. Predictions are averaged over the 10 imputed datasets.
 - S(5) = S0(5)^exp(prognostic index). S0(5) is the Breslow estimate in the development cohort and is applied to the
   validation cohort without modification.
+- The predicted probabilities are recalibrated by isotonic regression fitted to out-of-fold predictions in the development
+  cohort only. Results without recalibration are also written.
+- Patients in the validation cohort are divided into fifths of the predicted probability (Q1, lowest; Q5, highest). The same
+  fifths are used for calibration, survival curves and the limits drawn on the decision curves. No single risk threshold is set.
 
 Sensitivity analyses: imputation models that also include the outcome of the training rows (event indicator and
-Nelson-Aalen cumulative hazard; outcomes of validation rows and held-out folds are masked); adjuvant chemotherapy added; indicator variables for surgical procedure and histological type;
-and the model of the original submission (single imputation of the pooled cohorts with the outcomes included).
+Nelson-Aalen cumulative hazard; outcomes of validation rows and held-out folds are masked); adjuvant chemotherapy added; dummy variables for surgical procedure and histological type.
 
 ## Scripts
 
@@ -27,24 +30,42 @@ and the model of the original submission (single imputation of the pooled cohort
 |---|---|
 | `R/00_common.R` | Settings and shared functions |
 | `R/01_fit_models.R` | Imputation, cross-validation, model fitting, sensitivity analyses |
+| `R/01b_recalibrate.R` | Isotonic recalibration in the development cohort |
 | `R/02_bootstrap_auc.R` | 5-year time-dependent AUCs, 95% CIs, comparison with p-Stage |
-| `R/03_calibration_groups.R` | External calibration, predicted-probability groups, reclassification |
-| `R/04_decision_curve.R` | Decision curve analysis |
+| `R/03_calibration_groups.R` | Missing values, external calibration, survival and outcomes in the fifths of the predicted rate (overall and by p-Stage) |
+| `R/04_decision_curve.R` | Decision curve analysis, net benefit at the limits between the fifths |
 | `R/05_figures.R` | Figures |
+
+## Outputs and the article
+
+`<dev>` is the development cohort (KCC or KUH), `<k>` is RFS or OS.
+
+| Output | Article |
+|---|---|
+| `Figure1`-`Figure4`, `SFigure1`-`SFigure4` (png, pdf) | Figures 1-4, Supplementary Figures 1-4 (layout and fonts were edited for the article) |
+| `auc_KCC_<k>_<cohort>.csv` | Table 2, Supplementary Table 8 |
+| `coef_KCC_<k>.csv`, `coef_KUH_<k>.csv` | Supplementary Tables 2 and 3, 5 and 6 |
+| `performance.csv` | Supplementary Table 4; S0(5) in Supplementary Table 12 |
+| `auc_KUH_<k>_<cohort>.csv` | Supplementary Tables 7 and 8 |
+| `dca_table_<dev>_<k>.csv` | Supplementary Table 9 |
+| `reclassification.csv` | Supplementary Table 10 |
+| `missing.csv` | Supplementary Table 11 |
+| `isotonic_map_<dev>_<k>.csv` | Supplementary Table 13 |
+| `calibration.csv`, `fifths_survival.csv`, `fifths_logrank.csv` | Values in the Results and in Figures 3 and 4 and Supplementary Figure 3 |
+
+Table 1 and Supplementary Table 1 (patient characteristics) are not produced by these scripts.
 
 ## Running
 
 R 4.6.1 with survival 3.8.6, glmnet 5.0, mice 3.19.0 and survivalROC 1.0.3.1.
 
 ```sh
-DATA_DIR=/path/to/data OUT_DIR=/path/to/output sh run_all.sh
+DATA_DIR=/path/to/data OUT_DIR=/path/to/output CORES=4 sh run_all.sh
 ```
 
-`DATA_DIR` must contain two files:
+`CORES` is the number of processes for the bootstrap of the AUCs and does not affect the results.
 
-1. `analysis_dataset.rds`: data frame with one row per patient, missing values as `NA`.
-2. `original_model.rds`: list with `imputed` (the completed dataset of the original submission, same rows and variable names)
-   and `coef` (`coef$KCC$RFS` etc., named vectors of the original coefficients). Used only for the sensitivity analysis.
+`DATA_DIR` must contain `analysis_dataset.rds`: data frame with one row per patient, missing values as `NA`.
 
 | Column | Definition |
 |---|---|
